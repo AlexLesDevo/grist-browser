@@ -1,0 +1,162 @@
+<!doctype html>
+<html>
+
+<head>
+	<meta charset="utf8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
+	<script src="https://grist-static.com/latest.js"></script>
+	<title>Grist full-browser client</title>
+	<link rel="icon" href="/grist-browser/favicon.ico" />
+	<style>
+		#init-menu {
+			height: 80vh;
+			text-align: center;
+			align-content: center;
+			font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+			font-size: 2rem;
+		}
+		#init-menu button {
+			font-size: 1.7rem;
+			margin: 0px 10px;
+		}
+
+		.test-tb-share-action,
+		.test-save-copy {
+			display: none !important;
+		}
+
+		.g-column-label {
+			font-weight: 600;
+		}
+
+		#button-display-mode {
+			position: absolute;
+			right: 0px;
+			bottom: 0px;
+			padding: 5px;
+			z-index: 10;
+		}
+	</style>
+</head>
+
+<body>
+	<div id="init-menu">
+		<div>
+			<input type="file" id="grist-file" accept=".grist" style="display: none;" />
+			<button id="button-load">Load Grist file</button> or <button id="button-new">New blank file</button>
+		</div>
+	</div>
+	<a id="button-display-mode" href="#"></a>
+
+	<script>
+		var EDIT_MODE = true;
+		remove_url_query();
+
+		document.getElementById("button-new").addEventListener("click", create_blank_grist);
+		document.getElementById("button-load").addEventListener("click", () => document.getElementById("grist-file").click());
+		document.getElementById("grist-file").addEventListener("change", load_grist_file);
+		document.getElementById("button-display-mode").addEventListener("click", () => update_display_mode(true));
+
+
+		async function create_blank_grist() {
+			hide_init_menu();
+			bootstrapGrist({
+				name: "New Grist document",
+				pageLocation: "http://127.0.84.84",
+			});
+			customize_grist_interface_when_ready();
+		}
+
+
+		async function load_grist_file(e) {
+			const file = e.target.files[0];
+			if (!file) return;
+			const url = URL.createObjectURL(file);
+
+			hide_init_menu();
+			EDIT_MODE = window.location.hash === "#edit";
+
+			bootstrapGrist({
+				initialFile: url,
+				name: file.name.replace(".grist", ""),
+				pageLocation: "http://127.0.84.84",
+				singlePage: !EDIT_MODE,
+			});
+
+			customize_grist_interface_when_ready()
+				.then(() => {
+					URL.revokeObjectURL(url);
+					console.log("==> Revoked", url);
+				});
+		}
+
+
+
+		//--------------- FUNCTIONS ---------------//
+
+		function hide_init_menu() {
+			document.getElementById("init-menu").style.display = "none";
+		}
+
+
+		async function customize_grist_interface_when_ready(v) {
+			for (i = 0; i < 100; i++) {
+				await new Promise(r => setTimeout(r, 200));
+				if (typeof gristApp !== "undefined") {
+					customize_grist_interface();
+					break;
+				}
+			}
+		}
+
+
+		function customize_grist_interface() {
+			if (document.getElementsByClassName("test-left-panel")[0].getAttribute("data-fully-expanded") === "") {
+				document.getElementsByClassName("test-left-opener")[0].parentElement.click();
+			}
+			document.getElementsByClassName("test-dm-logo")[0].href = "https://github.com/gristlabs/grist-static";
+			document.getElementsByClassName("test-dm-logo")[0].target = "_blank";
+
+			update_display_mode();
+
+
+			// ======================================== //
+			gristApp.topAppModel.api.fetch = gristApp.topAppModel.api._options.fetch = () => {
+				return {
+					ok: true,
+					json: () => { ok: true },
+				};
+			}
+
+			const proto = Object.getPrototypeOf(gristApp.pageModel.appModel.api.getDocAPI());
+			proto.getAttachmentTransferStatus = async () => { return { locationSummary: "" } };
+
+			// gristApp.pageModel.gristDoc._value.docComm.getUsersForViewAs = () => { return {} }
+		}
+
+
+		function remove_url_query() {
+			if (window.location.search) {
+				const newUrl = window.location.protocol + "//" + window.location.host + window.location.pathname + window.location.hash;
+				window.history.pushState({ path: newUrl }, "", newUrl)
+			}
+		}
+
+
+		function update_display_mode(change = false) {
+			if (change) EDIT_MODE = !EDIT_MODE;
+
+			if (EDIT_MODE) {
+				// document.body.classList.add("interface-full");
+				document.body.classList.remove("interface-singlePage");
+				document.getElementById("button-display-mode").text = "View";
+			} else {
+				// document.body.classList.remove("interface-full");
+				document.body.classList.add("interface-singlePage");
+				document.getElementById("button-display-mode").text = "Edit";
+			}
+		}
+	</script>
+</body>
+
+</html>
